@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Личная охрана</title>
+<meta name="claude:search" content="Сайт-визитка частной охраны в виде полноэкранных слайдов с плавными переходами. Кадры с чёрным внедорожником и форма обратной связи на листе бумаги.">
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500&family=Sofia+Sans+Extra+Condensed:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#15181b;--paper:#e2e6e9;--light:#f1f2f3}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#000;font-family:"Golos Text",system-ui,sans-serif}
+.slide{position:fixed;inset:0;overflow:hidden;opacity:0;visibility:hidden}
+.slide.off{opacity:1;visibility:visible;z-index:1}
+.slide.on{opacity:1;visibility:visible;z-index:2;transition:opacity .8s linear}
+.off h2{display:none}
+.cam{position:absolute;left:0;top:0;transform-origin:0 0}
+.cam img{display:block;width:100%;height:100%}
+.slide:not(:last-of-type)::after{content:"";position:absolute;inset:55% 0 0;background:linear-gradient(transparent,rgba(0,0,0,.72))}
+h2{position:absolute;z-index:3;left:6vw;bottom:calc(11vh + env(safe-area-inset-bottom,0px));right:6vw;color:var(--light);font:600 clamp(40px,7vw,108px)/.95 "Sofia Sans Extra Condensed",Impact,sans-serif;opacity:0;transition:opacity .4s}
+.on h2{opacity:1;transition:opacity 1.2s 1s}
+h2 small{display:block;margin-top:.3em;font:400 clamp(16px,1.6vw,22px) "Golos Text",sans-serif}
+nav{position:fixed;z-index:5;right:14px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column}
+nav button{width:24px;height:30px;background:none;border:0;cursor:pointer}
+nav button::after{content:"";display:block;margin:auto;width:2px;height:18px;background:#fff;opacity:.35}
+nav button[aria-current=true]::after{opacity:1;width:4px}
+form{color:var(--ink);display:flex;flex-direction:column;gap:14px;opacity:0;pointer-events:none;transition:opacity .8s}
+form.show{opacity:1;pointer-events:auto}
+form h3{font:600 52px/1 "Sofia Sans Extra Condensed",Impact,sans-serif}
+input,textarea{width:100%;background:none;border:0;border-bottom:1.5px solid #555c63;border-radius:0;padding:8px 0;font:400 21px "Golos Text",sans-serif;color:var(--ink);resize:none}
+label.ok{display:flex;gap:10px;font-size:15px;line-height:1.35}
+label.ok input{width:auto;accent-color:var(--ink)}
+form button{background:var(--ink);color:var(--light);border:0;padding:14px;font:500 21px "Golos Text",sans-serif;cursor:pointer}
+output{font-size:15px;line-height:1.35;min-height:20px}
+:focus-visible{outline:2px solid #6d93b5;outline-offset:2px}
+.cam form{position:absolute;left:896px;top:565px;width:295px}
+.cam label.ok,.cam form button,.cam output{width:240px;margin-left:20px}
+#sheet{position:fixed;z-index:4;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));max-width:440px;margin:auto;max-height:90%;overflow:auto}
+#sheet form{background:var(--paper);padding:22px;gap:10px;display:none}
+#sheet form.show{display:flex}
+#sheet h3{font-size:36px}
+#sheet input,#sheet textarea{font-size:16px}
+@media (prefers-reduced-motion:reduce){.slide,.cam{transition-duration:.01s!important}}
+</style></head><body>
+<main id="stage"></main>
+<div id="sheet"></div>
+<nav id="dots" aria-label="Слайды"></nav>
+<form id="f">
+  <h3>Обсудим задачу</h3>
+  <input name="name" placeholder="Ваше имя" aria-label="Ваше имя" required>
+  <input name="phone" type="tel" placeholder="Телефон" aria-label="Телефон" required>
+  <textarea name="task" rows="2" placeholder="Что нужно охранять?" aria-label="Задача"></textarea>
+  <label class="ok"><input type="checkbox" required> Согласен на обработку персональных данных</label>
+  <button>Жду звонка</button>
+  <output></output>
+</form>
+<script>
+// Адрес обработчика формы (например, Formspree). Пока пусто, заявки никуда не уходят.
+const FORM_URL = "";
+// [файл, ширина, высота, центр X, центр Y, заголовок, подпись]
+const S = [
+ ["img1.jpg",2048,864,.50,.63,"Личная охрана","Санкт-Петербург"],
+ ["img2.jpg",2560,1446,.52,.62,"Без лишних слов."],
+ ["img3.jpg",2048,2048,.47,.60,"Всегда на шаг впереди."],
+ ["img4.jpg",2048,2048,.47,.60,"Прошу."],
+ ["img5.jpg",2048,1152,.70,.48,"Вы едете. Мы отвечаем."],
+ ["img6.jpg",2048,1152,.51,.70]
+];
+const last = S.length-1, form = document.getElementById("f");
+let cur = -1, timer, lock = 0;
+const els = S.map((s,i)=>{
+  const d = document.createElement("section"); d.className="slide";
+  d.innerHTML = `<div class="cam" style="width:${s[1]}px;height:${s[2]}px"><img src="${s[0]}" alt=""></div>` + (s[5]?`<h2>${s[5]}${s[6]?`<small>${s[6]}</small>`:""}</h2>`:"");
+  stage.append(d);
+  const b = document.createElement("button"); b.ariaLabel="Слайд "+(i+1); b.onclick=()=>go(i); dots.append(b);
+  return d;
+});
+function place(i,k,sec){
+  const [,w,h,fx,fy] = S[i], c = els[i].firstChild, W = innerWidth, H = innerHeight;
+  const sc = Math.max(W/w,H/h)*k;
+  const x = Math.min(0,Math.max(W-w*sc, W/2-fx*w*sc));
+  const y = Math.min(0,Math.max(H-h*sc, H/2-fy*h*sc));
+  c.style.transition = sec?`transform ${sec}s cubic-bezier(.35,.15,.55,1)`:"none";
+  c.style.transform = `translate(${x}px,${y}px) scale(${sc})`;
+}
+// увеличение в начале и в конце кадра
+const K = [null,[1,1.07],[1,1.06],[1.06,1.12],[1.08,1]];
+function approach(sec){
+  const W = innerWidth, H = innerHeight, [,w,h,fx,fy] = S[1];
+  const sc = Math.max(W/w,H/h);
+  const x = Math.min(0,Math.max(W-w*sc, W/2-fx*w*sc)), y = Math.min(0,Math.max(H-h*sc, H/2-fy*h*sc));
+  const c = els[0].firstChild;
+  c.style.transition = sec?`transform ${sec}s cubic-bezier(.45,0,.75,.75)`:"none";
+  c.style.transform = `translate(${x-744*sc}px,${y-157*sc}px) scale(${2.03*sc})`;
+}
+function paper(animate){
+  const W = innerWidth, H = innerHeight;
+  const want = Math.min(.94*H/545, .92*W/480), cover = Math.max(W/2048,H/1152);
+  const sc = Math.max(want,cover), inPaper = sc>=.95 && W>=sc*420;
+  (inPaper ? els[last].firstChild : sheet).append(form);
+  place(last, inPaper?sc/cover:1, animate?2.6:0);
+}
+function go(n){
+  n = Math.max(0,Math.min(last,n)); if(n===cur) return;
+  clearTimeout(timer);
+  els.forEach((e,i)=>{e.classList.toggle("off",i===cur); e.classList.remove("on")});
+  cur = n; els[n].classList.remove("off"); els[n].classList.add("on");
+  [...dots.children].forEach((b,i)=>b.setAttribute("aria-current",i===n));
+  form.classList.remove("show"); document.activeElement.blur?.();
+  if(n<last){
+    form.remove();
+    if(n===0){ place(0,1,0); els[0].offsetWidth; approach(4.5); }
+    else { place(n,K[n][0],0); els[n].offsetWidth; place(n,K[n][1],7); }
+    timer = setTimeout(()=>go(n+1),4500);
+  } else {
+    place(n,1,0); els[n].offsetWidth; paper(true);
+    timer = setTimeout(()=>form.classList.add("show"),1400);
+  }
+}
+function step(d){ if(Date.now()<lock) return; lock=Date.now()+850; go(cur+d); }
+addEventListener("wheel",e=>{ if(!e.target.closest("#sheet") && Math.abs(e.deltaY)>15) step(Math.sign(e.deltaY)) },{passive:true});
+addEventListener("keydown",e=>{
+  if(e.target.closest("form")) return;
+  if(["ArrowDown","ArrowRight","PageDown"," "].includes(e.key)) step(1);
+  if(["ArrowUp","ArrowLeft","PageUp"].includes(e.key)) step(-1);
+});
+let t;
+addEventListener("touchstart",e=>t=e.target.closest("form")?null:[e.touches[0].clientX,e.touches[0].clientY],{passive:true});
+addEventListener("touchend",e=>{ if(!t) return;
+  const dx=t[0]-e.changedTouches[0].clientX, dy=t[1]-e.changedTouches[0].clientY, d=Math.abs(dx)>Math.abs(dy)?dx:dy;
+  if(Math.abs(d)>50) step(Math.sign(d));
+});
+stage.onclick = e=>{ if(!e.target.closest("form")) step(1) };
+addEventListener("resize",()=>{
+  if(cur===0) return approach(0);
+  if(cur<last) return place(cur,K[cur][1],0);
+  if(!form.contains(document.activeElement)) paper(false);
+});
+form.onsubmit = async e=>{
+  e.preventDefault();
+  const out = form.querySelector("output");
+  if(!FORM_URL){ out.textContent="Форма пока не подключена, заявка не отправлена."; return; }
+  out.textContent="Отправляем…";
+  try{
+    const r = await fetch(FORM_URL,{method:"POST",body:new FormData(form),headers:{Accept:"application/json"}});
+    if(!r.ok) throw 0;
+    form.reset(); out.textContent="Заявка отправлена. Перезвоним.";
+  }catch{ out.textContent="Не отправилось. Попробуйте ещё раз."; }
+};
+go(0);
+</script>
+</body></html>
